@@ -1,25 +1,17 @@
-const { MongoClient } = require("mongodb");
-
-const client = new MongoClient(process.env.MONGO_URI);
-
-let db;
+const mongoose = require("mongoose");
 
 const connectDB = async () => {
     try {
-        await client.connect();
-
-        db = client.db();
+        await mongoose.connect(process.env.MONGO_URI, {
+            dbName: "RAG",
+        });
 
         console.log("MongoDB Connected Successfully!");
 
     } catch (error) {
-        console.log(error);
+        console.error("MongoDB Connection Failed:", error.message);
         throw error;
     }
 };
 
-const getDB = () => {
-    return db;
-};
-
-module.exports = { connectDB, getDB };
+module.exports = connectDB;
