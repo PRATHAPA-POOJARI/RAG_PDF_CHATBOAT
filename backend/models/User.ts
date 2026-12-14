@@ -1,35 +1,39 @@
 
+import mongoose from "mongoose";
+import { Schema, Document } from "mongoose";
 
-import { Schema } from "mongoose";
-import mongoose{Schema,Document} from "mongoose";
-
-
-interface IUser extends Document{
-  name:string,
-  email:string,
-  password:string,
-  createdAt:Date,
-  updatedAt:Date,
+interface IUser extends Document {
+    name: string;
+    email: string;
+    password: string;
 }
 
+const userSchema: Schema<IUser> = new Schema(
+    {
+        name: {
+            type: String,
+            required: true,
+            trim: true,
+        },
 
+        email: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true,
+        },
 
-const userSchema:Schema<IUser> = new Schema({
-  name:{
-    type:String,  
-    required:true,
-  },
-  email:{
-    type:String,
-    required:true,
-    unique:true,
+        password: {
+            type: String,
+            required: true,
+        },
+    },
+    {
+        timestamps: true,
+    }
+);
 
-  },
-password:{
-  type:String,
-  required:true,
-}})
-
-const User = mongoose.model<IUser>("User",userSchema);
+const User = mongoose.model<IUser>("User", userSchema);
 
 export default User;
