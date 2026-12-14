@@ -62,7 +62,17 @@ export const login = async(req:request,res:response) => {
 
        // compare password
 
-       const 
+       const isPasswordValid = await  bcrypt.compare(password,user.password);
+       if(!isPasswordValid){
+        return res.status(400).json({message:"Invalid credentials"});
+       }
+
+
+       // generate JWT token
+
+       const token = jwt.sign({id:user._id},process.env.JWT_SECRET as string,{expiresIn:"1h"});
+
+       return res.status(200).json({message:"Login successful",token});
 
     }
     catch(error){
