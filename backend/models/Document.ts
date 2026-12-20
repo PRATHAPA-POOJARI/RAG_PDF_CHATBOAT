@@ -1,40 +1,37 @@
-import  mongoose, { Schema, Document } from 'mongoose';
 
-interface IDocument extends Document 
+import mongoose, { Schema, Document } from "mongoose";
+
+interface IDocument extends Document {
+    fileName: string;
+    totalPages: number;
+    chunks: string[];
+}
+
+const documentSchema = new Schema<IDocument>(
     {
-      fileName: string;
-      totalPages: number;
-      chunks:string[];
-
-    }
-
-  
-    const documentSchema = new Schema<IDocument>( 
-       {
-
-        fileName:{
+        fileName: {
             type: String,
             required: true,
         },
 
-        totalPages:{
+        totalPages: {
             type: Number,
             required: true,
         },
-            
-        chunks:{
+
+        chunks: {
             type: [String],
             required: true,
         },
-       },
-       {
+    },
+    {
         timestamps: true,
-       }
+    }
+);
 
+const DocumentModel = mongoose.model<IDocument>(
+    "Document",
+    documentSchema
+);
 
-
-    );
-
-    const DocumentModel = mongoose.model<IDocument>('Document', documentSchema);
-
-    export default DocumentModel;
+export default DocumentModel;
