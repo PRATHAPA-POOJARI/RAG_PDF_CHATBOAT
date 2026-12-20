@@ -1,4 +1,3 @@
-
 import pdf from "pdf-parse";
 
 // Extract text from PDF
@@ -14,7 +13,7 @@ export const extractPDFText = async (
     };
 };
 
-// Divide text into chunks
+// Split text into chunks
 export const splitTextIntoChunks = (
     text: string,
     chunkSize: number = 1000,
@@ -28,7 +27,6 @@ export const splitTextIntoChunks = (
     let start = 0;
 
     while (start < cleanText.length) {
-
         const end = start + chunkSize;
 
         const chunk = cleanText.slice(start, end).trim();
