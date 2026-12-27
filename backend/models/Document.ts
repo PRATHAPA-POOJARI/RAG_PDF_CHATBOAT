@@ -5,6 +5,7 @@ interface IDocument extends Document {
     fileName: string;
     totalPages: number;
     chunks: string[];
+    embeddings:number[][];
 }
 
 const documentSchema = new Schema<IDocument>(
@@ -23,7 +24,15 @@ const documentSchema = new Schema<IDocument>(
             type: [String],
             required: true,
         },
+        embeddings: {
+            type:[[Number]],
+            required:true,
+        },
+
+       
     },
+
+    
     {
         timestamps: true,
     }
