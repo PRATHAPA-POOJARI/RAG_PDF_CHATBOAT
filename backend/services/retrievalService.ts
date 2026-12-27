@@ -2,7 +2,7 @@
 import DocumentModel from "../models/Document";
 import { generateEmbedding } from "./embeddingService";
 
-// Calculate cosine similarity between two vectors
+// Calculate cosine similarity
 const cosineSimilarity = (
     vectorA: number[],
     vectorB: number[]
@@ -17,55 +17,72 @@ const cosineSimilarity = (
         magnitudeB += vectorB[i] ** 2;
     }
 
-    return dotProduct /
-        (Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB));
+    const denominator =
+        Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB);
+
+    return denominator === 0 ? 0 : dotProduct / denominator;
 };
 
-// Find relevant PDF chunks
+// Retrieve chunks from the selected PDF only
 export const retrieveRelevantChunks = async (
-    question: string
+    question: string,
+    documentId: string
 ): Promise<string[]> => {
 
-    // Generate embedding for user's question
     const questionEmbedding = await generateEmbedding(question);
 
-    // Get documents containing embeddings
-    const documents = await DocumentModel.find({
-        embeddings: { $exists: true, $ne: [] }
-    }).select("chunks embeddings");
+    // Find only the selected PDF
+    const document = await DocumentModel.findById(documentId)
+        .select("fileName chunks embeddings");
+
+    if (!document) {
+        throw new Error("Selected PDF not found");
+    }
 
     const results: {
         chunk: string;
         score: number;
     }[] = [];
 
-    // Compare question embedding with PDF chunk embeddings
-    for (const document of documents) {
-        for (let i = 0; i < document.chunks.length; i++) {
+    for (let i = 0; i < document.chunks.length; i++) {
 
-            const chunkEmbedding = document.embeddings[i];
+        const chunkEmbedding = document.embeddings[i];
 
-            if (!chunkEmbedding ||
-                chunkEmbedding.length !== questionEmbedding.length) {
-                continue;
-            }
-
-            const score = cosineSimilarity(
-                questionEmbedding,
-                chunkEmbedding
-            );
-
-            results.push({
-                chunk: document.chunks[i],
-                score
-            });
+        if (
+            !chunkEmbedding ||
+            chunkEmbedding.length !== questionEmbedding.length
+        ) {
+            continue;
         }
+
+        const score = cosineSimilarity(
+            questionEmbedding,
+            chunkEmbedding
+        );
+
+        results.push({
+            chunk: document.chunks[i],
+            score
+        });
     }
 
-    // Sort by similarity score
     results.sort((a, b) => b.score - a.score);
 
-    // Return top 3 relevant chunks
-    return results.slice(0, 3).map(item => item.chunk);
+    // Retrieve top 5 chunks
+    const topResults = results.slice(0, 5);
+
+    console.log("\n========== RAG DEBUG ==========");
+    console.log("Selected PDF:", document.fileName);
+    console.log("Question:", question);
+    console.log("Total chunks:", results.length);
+
+    topResults.forEach((item, index) => {
+        console.log(`Result ${index + 1}`);
+        console.log("Score:", item.score.toFixed(4));
+        console.log("Content:", item.chunk.substring(0, 300));
+    });
+
+    console.log("================================");
+
+    return topResults.map(item => item.chunk);
 };
- 
