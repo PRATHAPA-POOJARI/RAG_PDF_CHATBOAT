@@ -6,7 +6,7 @@ import cors from "cors";
 import connectDB from "./config/db";
 import authRoutes from "./routes/authRoutes";
 import documentRoutes from "./routes/documentRoutes";
-
+import chatRoutes from "./routes/chatRoutes";
 const app = express();
 
 app.use(cors());
@@ -17,6 +17,7 @@ app.use("/api/auth", authRoutes);
 
 // PDF document routes
 app.use("/api/documents", documentRoutes);
+app.use("/api/chat", chatRoutes);
 
 const PORT = process.env.PORT || 5000;
 
