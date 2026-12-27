@@ -1,5 +1,7 @@
 
 import { Request, Response } from "express";
+import mongoose from "mongoose";
+
 import { retrieveRelevantChunks } from "../services/retrievalService";
 import { generateAnswer } from "../services/llmService";
 
@@ -8,7 +10,7 @@ export const chatWithPdf = async (
     res: Response
 ) => {
     try {
-        const { question } = req.body;
+        const { question, documentId } = req.body;
 
         if (
             !question ||
@@ -20,41 +22,57 @@ export const chatWithPdf = async (
             });
         }
 
-        // Step 1: Retrieve relevant PDF chunks
-        const relevantChunks =
-            await retrieveRelevantChunks(question);
+        if (
+            !documentId ||
+            !mongoose.Types.ObjectId.isValid(documentId)
+        ) {
+            return res.status(400).json({
+                message: "Please select a valid PDF"
+            });
+        }
+
+        // Step 1: Retrieve chunks from selected PDF
+        const relevantChunks = await retrieveRelevantChunks(
+            question.trim(),
+            documentId
+        );
 
         if (relevantChunks.length === 0) {
             return res.status(404).json({
-                message: "No PDF content found. Please upload a PDF first."
+                message: "No readable PDF content found."
             });
         }
 
         // Step 2: Prepare PDF context
         const context = relevantChunks.join("\n\n");
 
-        // Step 3: Get streaming response from Ollama
+        console.log("Context sent to Qwen:", context.length, "characters");
+
+        // Step 3: Get Ollama response
         const ollamaStream = await generateAnswer(
-            question,
+            question.trim(),
             context
         );
 
-        // Step 4: Set streaming response headers
+        // Step 4: Set streaming headers
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
         res.setHeader("Connection", "keep-alive");
+
         res.flushHeaders();
 
         let buffer = "";
 
-        // Step 5: Read Ollama response gradually
+        // Step 5: Stream response
         for await (const chunk of ollamaStream) {
+
             buffer += chunk.toString();
 
             const lines = buffer.split("\n");
             buffer = lines.pop() || "";
 
             for (const line of lines) {
+
                 if (!line.trim()) continue;
 
                 const data = JSON.parse(line);
@@ -75,9 +93,11 @@ export const chatWithPdf = async (
             }
         }
 
-        // Handle any remaining response data
+        // Process remaining data
         if (buffer.trim()) {
+
             const data = JSON.parse(buffer);
+
             const token = data.message?.content;
 
             if (token) {
@@ -90,6 +110,7 @@ export const chatWithPdf = async (
         res.end();
 
     } catch (error) {
+
         console.error("Chat Streaming Error:", error);
 
         if (!res.headersSent) {
