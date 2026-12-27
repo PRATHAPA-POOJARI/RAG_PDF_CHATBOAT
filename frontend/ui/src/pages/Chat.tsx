@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+
 import {
   Box,
   Typography,
@@ -38,23 +39,36 @@ interface Message {
 const Chat = () => {
   const navigate = useNavigate();
 
+  // Message states
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
 
+  // PDF states
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+  // Store MongoDB document ID
+  const [selectedDocumentId, setSelectedDocumentId] =
+    useState<string | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
   const [uploadSuccess, setUploadSuccess] = useState(false);
 
+  // AI loading state
   const [loading, setLoading] = useState(false);
 
-  // Send message to backend and get AI response
+  // Send message to backend and receive AI response
+  const handleSend = async () => {
+    if (!message.trim() || loading || uploading) return;
 
-const handleSend = async () => {
-    if (!message.trim() || loading) return;
+    // Check whether PDF is uploaded
+    if (!selectedDocumentId) {
+      alert("Please upload a PDF document first.");
+      return;
+    }
 
     const userMessage = message.trim();
+
     const userId = Date.now();
     const assistantId = userId + 1;
 
@@ -63,57 +77,69 @@ const handleSend = async () => {
 
     // Add user message and empty assistant message
     setMessages((prev) => [
-        ...prev,
-        {
-            id: userId,
-            text: userMessage,
-            sender: "user",
-        },
-        {
-            id: assistantId,
-            text: "",
-            sender: "assistant",
-        },
+      ...prev,
+      {
+        id: userId,
+        text: userMessage,
+        sender: "user",
+      },
+      {
+        id: assistantId,
+        text: "",
+        sender: "assistant",
+      },
     ]);
 
     try {
-        await sendMessage(userMessage, (token) => {
-            // Display each token as it arrives
-            setMessages((prev) =>
-                prev.map((msg) =>
-                    msg.id === assistantId
-                        ? { ...msg, text: msg.text + token }
-                        : msg
-                )
-            );
-        });
-
-    } catch (error) {
-        console.error("Chat Streaming Error:", error);
-
-        const errorMessage =
-            error instanceof Error
-                ? error.message
-                : "Failed to generate answer.";
-
-        setMessages((prev) =>
+      // Send question and selected PDF ID
+      await sendMessage(
+        userMessage,
+        selectedDocumentId,
+        (token) => {
+          // Display streamed AI response
+          setMessages((prev) =>
             prev.map((msg) =>
-                msg.id === assistantId
-                    ? { ...msg, text: errorMessage }
-                    : msg
+              msg.id === assistantId
+                ? {
+                    ...msg,
+                    text: msg.text + token,
+                  }
+                : msg
             )
-        );
+          );
+        }
+      );
+    } catch (error) {
+      console.error("Chat Streaming Error:", error);
 
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : "Failed to generate answer.";
+
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === assistantId
+            ? {
+                ...msg,
+                text: errorMessage,
+              }
+            : msg
+        )
+      );
     } finally {
-        setLoading(false);
+      setLoading(false);
     }
-};
+  };
 
   // New chat
   const handleNewChat = () => {
     setMessages([]);
     setMessage("");
+
     setSelectedFile(null);
+    setSelectedDocumentId(null);
+
     setUploadStatus("");
     setUploadSuccess(false);
   };
@@ -150,28 +176,38 @@ const handleSend = async () => {
     }
 
     setSelectedFile(file);
+
+    // Clear previous document ID while new PDF uploads
+    setSelectedDocumentId(null);
+
     setUploading(true);
     setUploadStatus("Uploading PDF...");
     setUploadSuccess(false);
 
     try {
-      // Call backend PDF upload API
+      // Upload PDF to backend
       const response = await uploadPdf(file);
 
       console.log("PDF Upload Response:", response);
+
+      // Store MongoDB document ID
+      setSelectedDocumentId(response.document.id);
 
       setUploadSuccess(true);
 
       setUploadStatus(
         `PDF uploaded successfully! ${response.document.totalChunks} chunks created.`
       );
-
     } catch (error: unknown) {
       console.error("PDF Upload Error:", error);
 
       let errorMessage = "PDF upload failed";
 
-      if (typeof error === "object" && error !== null && "response" in error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "response" in error
+      ) {
         const apiError = error as {
           response?: {
             data?: {
@@ -182,20 +218,24 @@ const handleSend = async () => {
 
         errorMessage =
           apiError.response?.data?.message || errorMessage;
+      } else if (error instanceof Error) {
+        errorMessage = error.message;
       }
 
       setUploadStatus(errorMessage);
       setUploadSuccess(false);
-
+      setSelectedDocumentId(null);
     } finally {
       setUploading(false);
       event.target.value = "";
     }
   };
 
-  // Remove selected PDF from UI
+  // Remove selected PDF
   const handleRemoveFile = () => {
     setSelectedFile(null);
+    setSelectedDocumentId(null);
+
     setUploadStatus("");
     setUploadSuccess(false);
   };
@@ -230,7 +270,12 @@ const handleSend = async () => {
             mb: 4,
           }}
         >
-          <SmartToyIcon sx={{ fontSize: 32, color: "#60a5fa" }} />
+          <SmartToyIcon
+            sx={{
+              fontSize: 32,
+              color: "#60a5fa",
+            }}
+          />
 
           <Typography variant="h6" sx={{ fontWeight: 700 }}>
             RAG AI Chatbot
@@ -260,7 +305,13 @@ const handleSend = async () => {
 
         {/* RECENT CHATS */}
 
-        <Typography variant="caption" sx={{ color: "#9ca3af", mb: 1 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "#9ca3af",
+            mb: 1,
+          }}
+        >
           RECENT CHATS
         </Typography>
 
@@ -270,7 +321,9 @@ const handleSend = async () => {
               primary="New conversation"
               slotProps={{
                 primary: {
-                  sx: { fontSize: 14 },
+                  sx: {
+                    fontSize: 14,
+                  },
                 },
               }}
             />
@@ -279,7 +332,12 @@ const handleSend = async () => {
 
         <Box sx={{ flexGrow: 1 }} />
 
-        <Divider sx={{ borderColor: "#374151", mb: 2 }} />
+        <Divider
+          sx={{
+            borderColor: "#374151",
+            mb: 2,
+          }}
+        />
 
         {/* LOGOUT */}
 
@@ -319,11 +377,17 @@ const handleSend = async () => {
           }}
         >
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
+            <Typography
+              variant="h6"
+              sx={{ fontWeight: 700 }}
+            >
               AI Assistant
             </Typography>
 
-            <Typography variant="caption" color="text.secondary">
+            <Typography
+              variant="caption"
+              color="text.secondary"
+            >
               Ask questions about your PDF documents
             </Typography>
           </Box>
@@ -365,7 +429,10 @@ const handleSend = async () => {
                 <MenuBookIcon sx={{ fontSize: 36 }} />
               </Avatar>
 
-              <Typography variant="h4" sx={{ fontWeight: 700 }}>
+              <Typography
+                variant="h4"
+                sx={{ fontWeight: 700 }}
+              >
                 Welcome to RAG AI
               </Typography>
 
@@ -376,8 +443,9 @@ const handleSend = async () => {
                   maxWidth: 450,
                 }}
               >
-                Upload your PDF document and ask questions. Your AI assistant
-                will help you find answers from your documents.
+                Upload your PDF document and ask questions.
+                Your AI assistant will help you find answers
+                from your documents.
               </Typography>
 
               <Paper
@@ -398,8 +466,8 @@ const handleSend = async () => {
                   color="text.secondary"
                   sx={{ mt: 1 }}
                 >
-                  Start by uploading a PDF and asking a question about its
-                  contents.
+                  Start by uploading a PDF and asking a
+                  question about its contents.
                 </Typography>
               </Paper>
             </Box>
@@ -416,7 +484,9 @@ const handleSend = async () => {
                   sx={{
                     display: "flex",
                     justifyContent:
-                      msg.sender === "user" ? "flex-end" : "flex-start",
+                      msg.sender === "user"
+                        ? "flex-end"
+                        : "flex-start",
                     mb: 3,
                     gap: 1.5,
                   }}
@@ -433,8 +503,14 @@ const handleSend = async () => {
                       p: 2,
                       maxWidth: "75%",
                       borderRadius: 3,
-                      bgcolor: msg.sender === "user" ? "#2563eb" : "white",
-                      color: msg.sender === "user" ? "white" : "#111827",
+                      bgcolor:
+                        msg.sender === "user"
+                          ? "#2563eb"
+                          : "white",
+                      color:
+                        msg.sender === "user"
+                          ? "white"
+                          : "#111827",
                       whiteSpace: "pre-wrap",
                       overflowWrap: "anywhere",
                     }}
@@ -476,6 +552,7 @@ const handleSend = async () => {
                     }}
                   >
                     <CircularProgress size={18} />
+
                     <Typography color="text.secondary">
                       AI is thinking...
                     </Typography>
@@ -505,7 +582,9 @@ const handleSend = async () => {
                 {selectedFile.name}
               </Typography>
 
-              {uploading && <CircularProgress size={18} />}
+              {uploading && (
+                <CircularProgress size={18} />
+              )}
 
               <Button
                 size="small"
@@ -596,7 +675,11 @@ const handleSend = async () => {
             <IconButton
               color="primary"
               onClick={handleSend}
-              disabled={!message.trim() || loading || uploading}
+              disabled={
+                !message.trim() ||
+                loading ||
+                uploading
+              }
               sx={{
                 bgcolor: "#2563eb",
                 color: "white",
@@ -621,7 +704,7 @@ const handleSend = async () => {
               mt: 1,
             }}
           >
-            Powered by MiniLM embeddings and Ollama Qwen3 4B
+            Powered by MiniLM embeddings and Ollama Qwen3 8B
           </Typography>
         </Box>
       </Box>
