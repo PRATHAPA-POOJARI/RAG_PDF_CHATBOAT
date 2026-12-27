@@ -10,7 +10,7 @@ export const generateAnswer = async (
     const response = await axios.post(
         OLLAMA_URL,
         {
-model: "qwen3:14b",
+model: "qwen3:8b",
             messages: [
                 {
                     role: "system",
