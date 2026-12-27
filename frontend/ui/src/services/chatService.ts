@@ -1,30 +1,33 @@
 
+const API_URL = "http://localhost:5000/api/chat";
+
 export const sendMessage = async (
     question: string,
+    documentId: string,
     onToken: (token: string) => void
 ): Promise<void> => {
 
-    const response = await fetch(
-        "http://localhost:5000/api/chat",
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ question })
-        }
-    );
+    const response = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            question,
+            documentId
+        })
+    });
 
     if (!response.ok) {
         const errorData = await response.json();
 
         throw new Error(
-            errorData.message || "Chat request failed"
+            errorData.message || "Failed to send message"
         );
     }
 
     if (!response.body) {
-        throw new Error("Streaming response is not available");
+        throw new Error("Streaming response not available");
     }
 
     const reader = response.body.getReader();
@@ -33,6 +36,7 @@ export const sendMessage = async (
     let buffer = "";
 
     while (true) {
+
         const { done, value } = await reader.read();
 
         if (done) break;
@@ -43,22 +47,23 @@ export const sendMessage = async (
         buffer = events.pop() || "";
 
         for (const event of events) {
+
             const dataLine = event
                 .split("\n")
-                .find(line => line.startsWith("data: "));
+                .find(line => line.startsWith("data:"));
 
             if (!dataLine) continue;
 
             const data = JSON.parse(
-                dataLine.substring(6)
+                dataLine.slice(5).trim()
             );
-
-            if (data.error) {
-                throw new Error(data.error);
-            }
 
             if (data.token) {
                 onToken(data.token);
+            }
+
+            if (data.error) {
+                throw new Error(data.error);
             }
         }
     }
@@ -68,13 +73,13 @@ export const sendMessage = async (
     if (buffer.trim()) {
         const dataLine = buffer
             .split("\n")
-            .find(line => line.startsWith("data: "));
+            .find(line => line.startsWith("data:"));
 
         if (dataLine) {
-            const data = JSON.parse(dataLine.substring(6));
+            const data = JSON.parse(dataLine.slice(5).trim());
 
-            if (data.error) throw new Error(data.error);
             if (data.token) onToken(data.token);
+            if (data.error) throw new Error(data.error);
         }
     }
 };
